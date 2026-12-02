@@ -9,6 +9,9 @@ var marker = null;
 var geocodeToken = 0;
 var sending = false;
 var locationState = { mode: "idle", lat: null, lng: null, address: "", note: "" };
+var goatQueue = [];
+var goatTimer = null;
+var formFieldsTouched = {};
 
 document.addEventListener("DOMContentLoaded", init);
 
@@ -18,6 +21,72 @@ function init() {
   applyPrices();
   initCarousel();
   initOrder();
+  initTimeOnPage();
+}
+
+function queueGoatEvent(path, title) {
+  if (!path || path.charAt(0) === "/") return;
+  goatQueue.push({
+    path: path,
+    title: title || path,
+    event: true
+  });
+  flushGoatEvents();
+  scheduleGoatFlush();
+}
+
+function flushGoatEvents() {
+  if (!(window.goatcounter && typeof window.goatcounter.count === "function")) return;
+  goatQueue.splice(0).forEach(function (payload) {
+    try {
+      window.goatcounter.count(payload);
+    } catch (e) {}
+  });
+}
+
+function scheduleGoatFlush() {
+  if (!goatQueue.length || goatTimer) return;
+  var tries = 0;
+  goatTimer = setInterval(function () {
+    tries += 1;
+    flushGoatEvents();
+    if (!goatQueue.length || tries >= 150) {
+      clearInterval(goatTimer);
+      goatTimer = null;
+    }
+  }, 200);
+}
+
+function initTimeOnPage() {
+  var checkpoints = [
+    { ms: 5000, path: "time-5s" },
+    { ms: 10000, path: "time-10s" },
+    { ms: 30000, path: "time-30s" },
+    { ms: 60000, path: "time-60s" }
+  ];
+  var fired = {};
+  var visibleMs = 0;
+  var visible = !document.hidden;
+  var lastTick = Date.now();
+
+  function tick() {
+    var now = Date.now();
+    if (visible) visibleMs += now - lastTick;
+    lastTick = now;
+    checkpoints.forEach(function (cp) {
+      if (fired[cp.path] || visibleMs < cp.ms) return;
+      fired[cp.path] = true;
+      queueGoatEvent(cp.path, cp.path);
+    });
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    tick();
+    visible = !document.hidden;
+    lastTick = Date.now();
+  });
+
+  setInterval(tick, 1000);
 }
 
 function money(amount) {
@@ -90,40 +159,12 @@ function initCarousel() {
   var trackedCard = -1;
   var scrollTimer = null;
   var programmatic = false;
-  var cardQueue = [];
-  var goatTimer = null;
 
   function trackCardView(index) {
     index = Math.max(0, Math.min(cards.length - 1, index));
     if (index === trackedCard) return;
     trackedCard = index;
-    queueCardView(index + 1);
-  }
-
-  function queueCardView(n) {
-    cardQueue.push({
-      path: "card-" + n,
-      title: "Card " + n,
-      event: true
-    });
-    flushCardViews();
-    if (!cardQueue.length || goatTimer) return;
-    var tries = 0;
-    goatTimer = setInterval(function () {
-      tries += 1;
-      flushCardViews();
-      if (!cardQueue.length || tries >= 150) {
-        clearInterval(goatTimer);
-        goatTimer = null;
-      }
-    }, 200);
-  }
-
-  function flushCardViews() {
-    if (!(window.goatcounter && typeof window.goatcounter.count === "function")) return;
-    cardQueue.splice(0).forEach(function (payload) {
-      window.goatcounter.count(payload);
-    });
+    queueGoatEvent("card-" + (index + 1), "Card " + (index + 1));
   }
 
   function visibleCard() {
@@ -349,6 +390,65 @@ function initOrder() {
   });
 
   if (locationState.mode === "idle") useManual("Escribe calle, edificio y barrio.");
+  initFormAnalytics(form);
+}
+
+function trackFormField(slug) {
+  if (formFieldsTouched[slug]) return;
+  formFieldsTouched[slug] = true;
+  queueGoatEvent("form-" + slug, "form-" + slug);
+}
+
+function initFormAnalytics(form) {
+  var scrollMarks = { 50: false, 100: false };
+
+  function touchField(slug) {
+    trackFormField(slug);
+  }
+
+  function bindFocus(id, slug) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("focus", function () { touchField(slug); });
+  }
+
+  bindFocus("qty", "qty");
+  document.getElementById("qty-minus").addEventListener("click", function () { touchField("qty"); });
+  document.getElementById("qty-plus").addEventListener("click", function () { touchField("qty"); });
+  document.getElementById("qty").addEventListener("input", function () { touchField("qty"); });
+
+  document.getElementById("flavors").addEventListener("focusin", function () { touchField("sabor"); });
+  document.getElementById("flavors").addEventListener("change", function () { touchField("sabor"); });
+
+  bindFocus("fecha", "fecha");
+  document.getElementById("fecha").addEventListener("change", function () { touchField("fecha"); });
+  bindFocus("hora", "hora");
+  document.getElementById("hora").addEventListener("change", function () { touchField("hora"); });
+  bindFocus("nombre", "nombre");
+  document.getElementById("nombre").addEventListener("input", function () { touchField("nombre"); });
+  bindFocus("direccion", "direccion");
+  document.getElementById("direccion").addEventListener("input", function () { touchField("direccion"); });
+  bindFocus("comentarios", "comentarios");
+  document.getElementById("comentarios").addEventListener("input", function () { touchField("comentarios"); });
+
+  document.getElementById("loc-alt").addEventListener("click", function () { touchField("ubicacion"); });
+
+  var sheetBody = document.querySelector(".sheet-body");
+  if (sheetBody) {
+    sheetBody.addEventListener("scroll", function () {
+      var max = sheetBody.scrollHeight - sheetBody.clientHeight;
+      if (max <= 8) return;
+      var pct = (sheetBody.scrollTop / max) * 100;
+      if (!scrollMarks[50] && pct >= 50) {
+        scrollMarks[50] = true;
+        queueGoatEvent("form-scroll-50", "form-scroll-50");
+      }
+      if (!scrollMarks[100] && pct >= 98) {
+        scrollMarks[100] = true;
+        queueGoatEvent("form-scroll-100", "form-scroll-100");
+      }
+    }, { passive: true });
+  }
 }
 
 function renderFlavors() {
@@ -713,6 +813,7 @@ async function submitOrder() {
     showErrors(errors);
     return;
   }
+  queueGoatEvent("confirmar-pedido", "confirmar pedido");
   clearErrors();
   var order = buildOrder();
   var button = document.getElementById("submit-order");
@@ -856,6 +957,9 @@ function ensureMap(lat, lng) {
     marker.on("drag", function () {
       var point = marker.getLatLng();
       setPin(point.lat, point.lng, false);
+    });
+    marker.on("dragstart", function () {
+      trackFormField("ubicacion");
     });
     marker.on("dragend", function () {
       var point = marker.getLatLng();
