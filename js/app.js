@@ -4,11 +4,6 @@ var config = window.VITALIA;
 var MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 var saturdays = [];
 var current = 0;
-var map = null;
-var marker = null;
-var geocodeToken = 0;
-var locationState = { mode: "idle", lat: null, lng: null, address: "" };
-var DEFAULT_MAP = { lat: 8.9824, lng: -79.5199 };
 var goatQueue = [];
 var goatTimer = null;
 var formFieldsTouched = {};
@@ -344,9 +339,6 @@ function initOrder() {
     setQty(readQty());
   });
   document.getElementById("fecha").addEventListener("change", fillTimes);
-  document.getElementById("loc-alt").addEventListener("click", function () {
-    startLocate();
-  });
 
   form.addEventListener("input", function (event) {
     var field = event.target.closest(".field");
@@ -361,7 +353,6 @@ function initOrder() {
 
   openBtn.addEventListener("click", function () {
     dialog.showModal();
-    if (locationState.mode === "map") setTimeout(function () { if (map) map.invalidateSize(); }, 180);
   });
 
   document.getElementById("order-close").addEventListener("click", function () { dialog.close(); });
@@ -377,7 +368,6 @@ function initOrder() {
     submitOrder();
   });
 
-  if (locationState.mode === "idle") startLocate();
   initFormAnalytics(form);
 }
 
@@ -412,8 +402,6 @@ function initFormAnalytics(form) {
   document.getElementById("fecha").addEventListener("change", function () { touchField("fecha"); });
   bindFocus("hora", "hora");
   document.getElementById("hora").addEventListener("change", function () { touchField("hora"); });
-
-  document.getElementById("loc-alt").addEventListener("click", function () { touchField("ubicacion"); });
 
   var sheetBody = document.querySelector(".sheet-body");
   if (sheetBody) {
@@ -657,10 +645,6 @@ function focusField(id) {
     if (radio) radio.focus();
     return;
   }
-  if (id === "ubicacion") {
-    document.getElementById("loc-alt").focus();
-    return;
-  }
   var el = document.getElementById(id);
   if (el) el.focus();
 }
@@ -678,9 +662,6 @@ function validate() {
   if (!day) errors.push(["fecha", "Elige un sábado."]);
   var hora = document.getElementById("hora").value;
   if (!day || day.slots.indexOf(hora) === -1) errors.push(["hora", "Elige un horario entre 9:00 y 14:00."]);
-  if (locationState.mode !== "map" || !Number.isFinite(locationState.lat) || !Number.isFinite(locationState.lng)) {
-    errors.push(["ubicacion", "Marca el punto de entrega en el mapa."]);
-  }
   return errors;
 }
 
@@ -689,7 +670,6 @@ function buildOrder() {
   var subtotal = packs * Number(config.pricePerPack);
   var envio = packs >= Number(config.freeDeliveryFromPacks) ? 0 : Number(config.deliveryFee);
   var day = saturdays.filter(function (item) { return item.iso === document.getElementById("fecha").value; })[0];
-  var direccion = locationState.address || "";
   return {
     nombre: "",
     sabor: selectedFlavor(),
@@ -698,23 +678,15 @@ function buildOrder() {
     fecha: day ? day.label : "",
     fechaISO: day ? day.iso : "",
     hora: document.getElementById("hora").value,
-    direccion: direccion,
-    latitud: round6(locationState.lat),
-    longitud: round6(locationState.lng),
-    maps: mapsLink(locationState.lat, locationState.lng),
+    direccion: "",
+    latitud: null,
+    longitud: null,
+    maps: "",
     comentarios: "",
     subtotal: subtotal,
     envio: envio,
     total: subtotal + envio
   };
-}
-
-function round6(n) {
-  return Math.round(Number(n) * 1e6) / 1e6;
-}
-
-function mapsLink(lat, lng) {
-  return "https://www.google.com/maps?q=" + Number(lat).toFixed(6) + "," + Number(lng).toFixed(6);
 }
 
 function waLink(text) {
@@ -729,15 +701,12 @@ function orderMessage(order) {
     "",
     "Sabor: " + order.sabor,
     "Cantidad: " + packsLabel(order.paquetes) + " (" + jarsWord(order.frascos) + ")",
-    "Entrega: " + order.fecha + ", " + order.hora
-  ];
-  if (order.maps) lines.push("Mapa: " + order.maps);
-  lines.push(
+    "Entrega: " + order.fecha + ", " + order.hora,
     "",
     "Yogur: " + money(order.subtotal),
     "Envío: " + (order.envio === 0 ? "gratis" : money(order.envio)),
     "Total: " + money(order.total)
-  );
+  ];
   return lines.join("\n");
 }
 
@@ -791,120 +760,4 @@ function resetOrder() {
   fillDates();
   updateTotals();
   renderFlavors();
-  startLocate();
-}
-
-function renderLocation() {
-  var mode = locationState.mode;
-  document.getElementById("map").hidden = mode !== "map";
-  document.getElementById("pin-coords").hidden = mode !== "map";
-  document.getElementById("map-address").hidden = mode !== "map";
-  var alt = document.getElementById("loc-alt");
-  var status = document.getElementById("loc-status");
-  if (mode === "map") {
-    status.textContent = "Arrastra el pin hasta la puerta.";
-    alt.textContent = "Usar mi ubicación";
-  } else if (mode === "locating") {
-    status.textContent = "Buscando tu ubicación para poner el pin.";
-    alt.textContent = "Usar mi ubicación";
-  } else {
-    status.textContent = "Marca el punto de entrega en el mapa.";
-    alt.textContent = "Usar mi ubicación";
-  }
-}
-
-function startLocate() {
-  locationState.mode = "locating";
-  renderLocation();
-  if (!navigator.geolocation) {
-    showMap(DEFAULT_MAP.lat, DEFAULT_MAP.lng);
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(function (pos) {
-    if (locationState.mode !== "locating" && locationState.mode !== "map") return;
-    showMap(pos.coords.latitude, pos.coords.longitude);
-  }, function () {
-    showMap(DEFAULT_MAP.lat, DEFAULT_MAP.lng);
-  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
-}
-
-function showMap(lat, lng) {
-  if (!window.L) {
-    locationState.mode = "idle";
-    locationState.lat = null;
-    locationState.lng = null;
-    renderLocation();
-    document.getElementById("loc-status").textContent = "El mapa no cargó. Recarga la página e inténtalo de nuevo.";
-    return;
-  }
-  locationState.mode = "map";
-  renderLocation();
-  ensureMap(lat, lng);
-  setPin(lat, lng, true);
-}
-
-function ensureMap(lat, lng) {
-  if (!map) {
-    map = L.map("map", { zoomControl: true });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(map);
-    marker = L.marker([lat, lng], {
-      draggable: true,
-      autoPan: true,
-      icon: L.divIcon({
-        className: "pin-icon",
-        html: '<span class="pin-shape"></span>',
-        iconSize: [28, 28],
-        iconAnchor: [14, 26]
-      })
-    }).addTo(map);
-    marker.on("drag", function () {
-      var point = marker.getLatLng();
-      setPin(point.lat, point.lng, false);
-    });
-    marker.on("dragstart", function () {
-      trackFormField("ubicacion");
-    });
-    marker.on("dragend", function () {
-      var point = marker.getLatLng();
-      setPin(point.lat, point.lng, true);
-    });
-  } else {
-    marker.setLatLng([lat, lng]);
-  }
-  map.setView([lat, lng], 16);
-  requestAnimationFrame(function () { map.invalidateSize(); });
-  setTimeout(function () { map.invalidateSize(); }, 200);
-}
-
-function setPin(lat, lng, geocode) {
-  locationState.mode = "map";
-  locationState.lat = lat;
-  locationState.lng = lng;
-  var coords = document.getElementById("pin-coords");
-  coords.hidden = false;
-  coords.textContent = lat.toFixed(5) + ", " + lng.toFixed(5);
-  if (geocode) reverseGeocode(lat, lng);
-}
-
-async function reverseGeocode(lat, lng) {
-  var token = ++geocodeToken;
-  var address = document.getElementById("map-address");
-  address.hidden = false;
-  address.textContent = "Buscando la calle…";
-  try {
-    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" + lat + "&lon=" + lng + "&accept-language=es";
-    var res = await fetch(url);
-    if (!res.ok) throw new Error("geo");
-    var data = await res.json();
-    if (token !== geocodeToken) return;
-    locationState.address = data.display_name || "";
-    address.textContent = locationState.address || "Arrastra el pin si hay que corregirlo.";
-  } catch (e) {
-    if (token !== geocodeToken) return;
-    locationState.address = "";
-    address.textContent = "Arrastra el pin hasta el punto de entrega.";
-  }
 }

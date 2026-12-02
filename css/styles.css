@@ -580,28 +580,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   text-transform: uppercase;
 }
 
-#map {
-  height: 230px;
-  margin-top: 8px;
-  border-radius: 20px;
-  overflow: hidden;
-  border: 2px solid var(--line);
-}
-
-.pin-icon { background: transparent; border: 0; }
-
-.pin-shape {
-  display: block;
-  width: 22px;
-  height: 22px;
-  margin-left: 3px;
-  background: var(--berry);
-  border: 3px solid var(--ink);
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  box-shadow: 0 2px 4px rgba(28, 18, 32, 0.35);
-}
-
 .text-btn {
   display: inline-flex;
   align-items: center;
