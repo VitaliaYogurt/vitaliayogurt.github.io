@@ -7,8 +7,8 @@ var current = 0;
 var map = null;
 var marker = null;
 var geocodeToken = 0;
-var sending = false;
-var locationState = { mode: "idle", lat: null, lng: null, address: "", note: "" };
+var locationState = { mode: "idle", lat: null, lng: null, address: "" };
+var DEFAULT_MAP = { lat: 8.9824, lng: -79.5199 };
 var goatQueue = [];
 var goatTimer = null;
 var formFieldsTouched = {};
@@ -326,8 +326,6 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeHero)
 function initOrder() {
   var dialog = document.getElementById("order-dialog");
   var form = document.getElementById("order-form");
-  var confirmPanel = document.getElementById("confirm");
-  var title = document.getElementById("order-title");
   var openBtn = document.getElementById("order-open");
 
   document.getElementById("wa-bar").href = waLink(config.whatsappGreeting);
@@ -347,8 +345,7 @@ function initOrder() {
   });
   document.getElementById("fecha").addEventListener("change", fillTimes);
   document.getElementById("loc-alt").addEventListener("click", function () {
-    if (locationState.mode === "manual") startLocate();
-    else useManual("Escribe calle, edificio y barrio.");
+    startLocate();
   });
 
   form.addEventListener("input", function (event) {
@@ -363,9 +360,6 @@ function initOrder() {
   });
 
   openBtn.addEventListener("click", function () {
-    confirmPanel.hidden = true;
-    form.hidden = false;
-    title.textContent = "Tu pedido";
     dialog.showModal();
     if (locationState.mode === "map") setTimeout(function () { if (map) map.invalidateSize(); }, 180);
   });
@@ -375,7 +369,6 @@ function initOrder() {
     if (event.target === dialog) dialog.close();
   });
   dialog.addEventListener("close", function () {
-    if (!confirmPanel.hidden) resetOrder();
     openBtn.focus();
   });
 
@@ -384,12 +377,7 @@ function initOrder() {
     submitOrder();
   });
 
-  document.getElementById("confirm-reset").addEventListener("click", function () {
-    resetOrder();
-    title.textContent = "Tu pedido";
-  });
-
-  if (locationState.mode === "idle") useManual("Escribe calle, edificio y barrio.");
+  if (locationState.mode === "idle") startLocate();
   initFormAnalytics(form);
 }
 
@@ -424,12 +412,6 @@ function initFormAnalytics(form) {
   document.getElementById("fecha").addEventListener("change", function () { touchField("fecha"); });
   bindFocus("hora", "hora");
   document.getElementById("hora").addEventListener("change", function () { touchField("hora"); });
-  bindFocus("nombre", "nombre");
-  document.getElementById("nombre").addEventListener("input", function () { touchField("nombre"); });
-  bindFocus("direccion", "direccion");
-  document.getElementById("direccion").addEventListener("input", function () { touchField("direccion"); });
-  bindFocus("comentarios", "comentarios");
-  document.getElementById("comentarios").addEventListener("input", function () { touchField("comentarios"); });
 
   document.getElementById("loc-alt").addEventListener("click", function () { touchField("ubicacion"); });
 
@@ -632,12 +614,6 @@ function fillTimes() {
   });
 }
 
-function validName(value) {
-  var name = value.trim().replace(/\s+/g, " ");
-  if (name.length < 2 || name.length > 80) return false;
-  return /^[\p{L}][\p{L}\s'.-]*$/u.test(name);
-}
-
 function selectedFlavor() {
   var el = document.querySelector('input[name="sabor"]:checked:not(:disabled)');
   return el ? el.value : "";
@@ -681,7 +657,7 @@ function focusField(id) {
     if (radio) radio.focus();
     return;
   }
-  if (id === "direccion" && locationState.mode !== "manual") {
+  if (id === "ubicacion") {
     document.getElementById("loc-alt").focus();
     return;
   }
@@ -702,17 +678,8 @@ function validate() {
   if (!day) errors.push(["fecha", "Elige un sábado."]);
   var hora = document.getElementById("hora").value;
   if (!day || day.slots.indexOf(hora) === -1) errors.push(["hora", "Elige un horario entre 9:00 y 14:00."]);
-  if (!validName(document.getElementById("nombre").value)) errors.push(["nombre", "Escribe tu nombre."]);
-  if (locationState.mode === "map") {
-    if (!Number.isFinite(locationState.lat) || !Number.isFinite(locationState.lng)) {
-      errors.push(["direccion", "Arrastra el pin hasta el punto de entrega."]);
-    }
-  } else if (locationState.mode === "manual") {
-    if (document.getElementById("direccion").value.trim().length < 8) {
-      errors.push(["direccion", "Escribe la dirección de entrega."]);
-    }
-  } else {
-    errors.push(["direccion", "Espera la ubicación o escribe la dirección."]);
+  if (locationState.mode !== "map" || !Number.isFinite(locationState.lat) || !Number.isFinite(locationState.lng)) {
+    errors.push(["ubicacion", "Marca el punto de entrega en el mapa."]);
   }
   return errors;
 }
@@ -722,12 +689,9 @@ function buildOrder() {
   var subtotal = packs * Number(config.pricePerPack);
   var envio = packs >= Number(config.freeDeliveryFromPacks) ? 0 : Number(config.deliveryFee);
   var day = saturdays.filter(function (item) { return item.iso === document.getElementById("fecha").value; })[0];
-  var manual = locationState.mode === "manual";
-  var direccion = manual
-    ? document.getElementById("direccion").value.trim().replace(/\s+/g, " ")
-    : (locationState.address || ("Pin en el mapa (" + locationState.lat.toFixed(5) + ", " + locationState.lng.toFixed(5) + ")"));
+  var direccion = locationState.address || "";
   return {
-    nombre: document.getElementById("nombre").value.trim().replace(/\s+/g, " "),
+    nombre: "",
     sabor: selectedFlavor(),
     paquetes: packs,
     frascos: packs * Number(config.jarsPerPack),
@@ -735,10 +699,10 @@ function buildOrder() {
     fechaISO: day ? day.iso : "",
     hora: document.getElementById("hora").value,
     direccion: direccion,
-    latitud: manual ? null : round6(locationState.lat),
-    longitud: manual ? null : round6(locationState.lng),
-    maps: manual ? "" : mapsLink(locationState.lat, locationState.lng),
-    comentarios: document.getElementById("comentarios").value.trim(),
+    latitud: round6(locationState.lat),
+    longitud: round6(locationState.lng),
+    maps: mapsLink(locationState.lat, locationState.lng),
+    comentarios: "",
     subtotal: subtotal,
     envio: envio,
     total: subtotal + envio
@@ -765,12 +729,9 @@ function orderMessage(order) {
     "",
     "Sabor: " + order.sabor,
     "Cantidad: " + packsLabel(order.paquetes) + " (" + jarsWord(order.frascos) + ")",
-    "Entrega: " + order.fecha + ", " + order.hora,
-    "Nombre: " + order.nombre,
-    "Dirección: " + order.direccion
+    "Entrega: " + order.fecha + ", " + order.hora
   ];
   if (order.maps) lines.push("Mapa: " + order.maps);
-  if (order.comentarios) lines.push("Comentarios: " + order.comentarios);
   lines.push(
     "",
     "Yogur: " + money(order.subtotal),
@@ -806,82 +767,31 @@ async function postOrder(order) {
   }
 }
 
-async function submitOrder() {
-  if (sending) return;
+function submitOrder() {
   var errors = validate();
   if (errors.length) {
     showErrors(errors);
     return;
   }
   queueGoatEvent("confirmar-pedido", "confirmar pedido");
+  queueGoatEvent("enviar-whatsapp", "enviar whatsapp");
   clearErrors();
   var order = buildOrder();
-  var button = document.getElementById("submit-order");
-  sending = true;
-  button.disabled = true;
-  button.textContent = "Enviando…";
-  var status = "error";
-  try {
-    status = await postOrder(order);
-  } finally {
-    sending = false;
-    button.disabled = false;
-    button.textContent = "Confirmar pedido";
-  }
-  showConfirmation(order, status);
-}
-
-function showConfirmation(order, status) {
-  var leads = {
-    sent: "Recibimos tu pedido. Te escribimos para confirmar la entrega.",
-    unconfigured: "Tu pedido está listo. Envíalo por WhatsApp para que lo anotemos.",
-    error: "No se pudo anotar solo. Envíalo por WhatsApp y lo preparamos igual."
-  };
-  document.getElementById("order-title").textContent = "Pedido listo";
-  document.getElementById("order-form").hidden = true;
-  var panel = document.getElementById("confirm");
-  panel.hidden = false;
-  document.getElementById("confirm-lead").textContent = leads[status] || leads.error;
-  var rows = [
-    ["Sabor", order.sabor],
-    ["Cantidad", packsLabel(order.paquetes) + " · " + jarsWord(order.frascos)],
-    ["Entrega", order.fecha + ", " + order.hora],
-    ["Nombre", order.nombre],
-    ["Dirección", order.direccion]
-  ];
-  if (order.comentarios) rows.push(["Comentarios", order.comentarios]);
-  rows.push(["Envío", order.envio === 0 ? "Gratis" : money(order.envio)]);
-  rows.push(["Total", money(order.total)]);
-  var list = document.getElementById("confirm-list");
-  list.replaceChildren();
-  rows.forEach(function (row) {
-    var wrap = document.createElement("div");
-    var dt = document.createElement("dt");
-    var dd = document.createElement("dd");
-    dt.textContent = row[0];
-    dd.textContent = row[1];
-    wrap.append(dt, dd);
-    list.append(wrap);
-  });
-  var link = document.getElementById("confirm-wa");
-  link.href = waLink(orderMessage(order));
-  document.querySelector(".sheet-body").scrollTop = 0;
-  link.focus();
+  postOrder(order);
+  var url = waLink(orderMessage(order));
+  window.open(url, "_blank", "noopener,noreferrer");
+  resetOrder();
+  document.getElementById("order-dialog").close();
 }
 
 function resetOrder() {
   document.getElementById("order-form").reset();
-  document.getElementById("order-form").hidden = false;
-  document.getElementById("confirm").hidden = true;
   document.getElementById("qty").value = "2";
   clearErrors();
   fillDates();
   updateTotals();
   renderFlavors();
-  if (locationState.mode === "manual") {
-    locationState.note = "Escribe calle, edificio y barrio.";
-    renderLocation();
-  }
+  startLocate();
 }
 
 function renderLocation() {
@@ -889,46 +799,42 @@ function renderLocation() {
   document.getElementById("map").hidden = mode !== "map";
   document.getElementById("pin-coords").hidden = mode !== "map";
   document.getElementById("map-address").hidden = mode !== "map";
-  document.getElementById("manual-wrap").hidden = mode !== "manual";
   var alt = document.getElementById("loc-alt");
   var status = document.getElementById("loc-status");
   if (mode === "map") {
     status.textContent = "Arrastra el pin hasta la puerta.";
-    alt.textContent = "Escribir la dirección";
-  } else if (mode === "manual") {
-    status.textContent = locationState.note || "Escribe la dirección de entrega.";
+    alt.textContent = "Usar mi ubicación";
+  } else if (mode === "locating") {
+    status.textContent = "Buscando tu ubicación para poner el pin.";
     alt.textContent = "Usar mi ubicación";
   } else {
-    status.textContent = "Buscando tu ubicación para poner el pin.";
-    alt.textContent = "Escribir la dirección";
+    status.textContent = "Marca el punto de entrega en el mapa.";
+    alt.textContent = "Usar mi ubicación";
   }
-}
-
-function useManual(note) {
-  locationState.mode = "manual";
-  locationState.note = note || "";
-  renderLocation();
 }
 
 function startLocate() {
   locationState.mode = "locating";
   renderLocation();
   if (!navigator.geolocation) {
-    useManual("Tu navegador no comparte la ubicación. Escribe la dirección.");
+    showMap(DEFAULT_MAP.lat, DEFAULT_MAP.lng);
     return;
   }
   navigator.geolocation.getCurrentPosition(function (pos) {
-    if (locationState.mode === "manual") return;
+    if (locationState.mode !== "locating" && locationState.mode !== "map") return;
     showMap(pos.coords.latitude, pos.coords.longitude);
   }, function () {
-    if (locationState.mode === "manual") return;
-    useManual("No pudimos usar tu ubicación. Escribe la dirección.");
+    showMap(DEFAULT_MAP.lat, DEFAULT_MAP.lng);
   }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
 }
 
 function showMap(lat, lng) {
   if (!window.L) {
-    useManual("El mapa no cargó. Escribe la dirección.");
+    locationState.mode = "idle";
+    locationState.lat = null;
+    locationState.lng = null;
+    renderLocation();
+    document.getElementById("loc-status").textContent = "El mapa no cargó. Recarga la página e inténtalo de nuevo.";
     return;
   }
   locationState.mode = "map";

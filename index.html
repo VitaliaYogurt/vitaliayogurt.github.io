@@ -192,43 +192,21 @@
             <p class="error" id="err-hora" hidden></p>
           </div>
 
-          <div class="field" id="field-nombre">
-            <label for="nombre">Nombre</label>
-            <input id="nombre" name="nombre" type="text" autocomplete="name" autocapitalize="words" maxlength="80" placeholder="Tu nombre">
-            <p class="error" id="err-nombre" hidden></p>
-          </div>
-
-          <div class="field" id="field-direccion">
-            <p class="label" id="direccion-label">Dirección de entrega</p>
-            <p class="hint" id="loc-status">Escribe calle, edificio y barrio.</p>
+          <div class="field" id="field-ubicacion">
+            <p class="label" id="ubicacion-label">Punto de entrega</p>
+            <p class="hint" id="loc-status">Buscando tu ubicación para poner el pin.</p>
             <div id="map" hidden></div>
             <p class="hint" id="pin-coords" hidden></p>
             <p class="hint" id="map-address" hidden></p>
-            <div id="manual-wrap">
-              <label class="sr-only" for="direccion">Dirección de entrega</label>
-              <textarea id="direccion" name="direccion" rows="3" maxlength="240" autocomplete="street-address" placeholder="Calle, edificio, barrio"></textarea>
-            </div>
             <button type="button" class="text-btn" id="loc-alt">Usar mi ubicación</button>
-            <p class="error" id="err-direccion" hidden></p>
+            <p class="error" id="err-ubicacion" hidden></p>
           </div>
 
-          <div class="field" id="field-comentarios">
-            <label for="comentarios">Comentarios</label>
-            <textarea id="comentarios" name="comentarios" rows="3" maxlength="400" placeholder="Apto, portería, referencias"></textarea>
-          </div>
-
-          <button type="submit" class="btn btn-primary btn-block" id="submit-order">Confirmar pedido</button>
-        </form>
-
-        <section id="confirm" hidden>
-          <p id="confirm-lead"></p>
-          <dl class="confirm-list" id="confirm-list"></dl>
-          <a class="btn btn-wa btn-block" id="confirm-wa" target="_blank" rel="noopener noreferrer" data-goatcounter-click="enviar-whatsapp">
+          <button type="submit" class="btn btn-wa btn-block" id="submit-order">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12.04 3C7.31 3 3.5 6.7 3.5 11.3c0 1.46.4 2.88 1.16 4.12L3.4 21l5.72-1.22a8.7 8.7 0 0 0 2.92.5c4.73 0 8.54-3.7 8.54-8.3C20.58 6.7 16.77 3 12.04 3zm4.96 11.72c-.2.58-1.18 1.1-1.64 1.16-.42.06-.96.08-1.55-.1-.36-.1-.82-.26-1.42-.5-2.5-1.08-4.12-3.6-4.24-3.76-.12-.18-1-1.32-1-2.52 0-1.2.64-1.78.86-2.02.22-.24.48-.3.64-.3h.46c.14 0 .34-.04.52.4.2.46.66 1.62.72 1.74.06.12.1.26.02.42-.08.16-.12.26-.24.4-.12.14-.26.3-.36.42-.12.12-.24.24-.1.46.14.22.62 1.02 1.34 1.66.92.82 1.7 1.08 1.94 1.2.24.12.38.1.52-.06.14-.16.6-.7.76-.94.16-.24.32-.2.54-.12.22.08 1.4.66 1.64.78.24.12.4.18.46.28.06.1.06.58-.14 1.16z"/></svg>
             Enviar por WhatsApp
-          </a>
-          <button type="button" class="text-btn" id="confirm-reset" data-goatcounter-click="otro-pedido">Hacer otro pedido</button>
-        </section>
+          </button>
+        </form>
       </div>
     </div>
   </dialog>
