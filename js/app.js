@@ -4,6 +4,7 @@ var config = window.VITALIA;
 var MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 var saturdays = [];
 var current = 0;
+var sending = false;
 var goatQueue = [];
 var goatTimer = null;
 var formFieldsTouched = {};
@@ -360,6 +361,7 @@ function initOrder() {
     if (event.target === dialog) dialog.close();
   });
   dialog.addEventListener("close", function () {
+    sending = false;
     openBtn.focus();
   });
 
@@ -713,7 +715,7 @@ function orderMessage(order) {
 async function postOrder(order) {
   var url = String(config.endpointUrl || "").trim();
   if (!url) {
-    console.warn("Vitalia: endpointUrl está vacío en js/config.js. El pedido no se envió a la hoja. La confirmación se muestra igual y WhatsApp lleva el pedido.");
+    console.warn("Vitalia: endpointUrl está vacío en js/config.js. El pedido no se envió a la hoja; el cliente igual puede enviarlo por WhatsApp.");
     return "unconfigured";
   }
   try {
@@ -742,6 +744,8 @@ function submitOrder() {
     showErrors(errors);
     return;
   }
+  if (sending) return;
+  sending = true;
   queueGoatEvent("confirmar-pedido", "confirmar pedido");
   queueGoatEvent("enviar-whatsapp", "enviar whatsapp");
   clearErrors();
@@ -754,6 +758,7 @@ function submitOrder() {
 }
 
 function resetOrder() {
+  sending = false;
   document.getElementById("order-form").reset();
   document.getElementById("qty").value = "2";
   clearErrors();
